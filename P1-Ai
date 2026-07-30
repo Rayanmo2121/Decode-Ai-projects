@@ -1,0 +1,88 @@
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+class TechStackRecommender:
+    def __init__(self, data_path=None):
+        """
+        Initialize the recommender system. 
+        If a CSV path is provided, it loads it. Otherwise, it uses a mock dataset.
+        """
+        if data_path:
+            # Load actual data: assumes columns like ['Role', 'Skills']
+            self.df = pd.read_csv(data_path)
+        else:
+            # Fallback mock dataset for immediate testing
+            self.df = pd.DataFrame({
+                'Role': ['DevOps Engineer', 'Cloud Architect', 'Backend Developer', 'Data Scientist', 'Frontend Developer'],
+                'Skills': [
+                    'Python Cloud Automation AWS Docker Kubernetes Linux CI/CD',
+                    'Cloud AWS Azure Infrastructure Networking Security Architecture',
+                    'Python Java SQL APIs Django FastAPI Database Backend',
+                    'Python Machine_Learning SQL Data_Analysis Statistics Pandas TensorFlow',
+                    'JavaScript HTML CSS React Vue UI UX Web_Design'
+                ]
+            })
+            
+        # Initialize the TF-IDF Vectorizer
+        self.vectorizer = TfidfVectorizer()
+        # Pre-compute the TF-IDF matrix for all items (Roles)
+        self.item_vectors = self.vectorizer.fit_transform(self.df['Skills'])
+
+    def recommend(self, user_skills_list, top_n=3):
+        """
+        The 4-Step Pipeline: Ingestion -> Scoring -> Sorting -> Filtering
+        """
+        # STEP 1: INGESTION
+        # The user provides skills. We join them into a single space-separated string.
+        if len(user_skills_list) < 3:
+            print("Warning: For optimal accuracy, please provide at least 3 skills.")
+            
+        user_profile_string = " ".join(user_skills_list)
+        
+        # Transform the user profile into a TF-IDF vector using the shared vocabulary
+        user_vector = self.vectorizer.transform([user_profile_string])
+        
+        # STEP 2: SCORING
+        # Calculate Cosine Similarity between the user vector and all item vectors
+        similarity_scores = cosine_similarity(user_vector, self.item_vectors)
+        
+        # Extract the 1D array of scores
+        scores = similarity_scores.flatten()
+        
+        # Add the scores as a new column to our dataframe for easy manipulation
+        self.df['Similarity_Score'] = scores
+        
+        # STEP 3: SORTING
+        # Sort the dataset descending based on the cosine similarity scores
+        sorted_df = self.df.sort_values(by='Similarity_Score', ascending=False)
+        
+        # STEP 4: FILTERING
+        # Prevent choice overload by returning only the Top-N results
+        top_n_results = sorted_df.head(top_n)
+        
+        return top_n_results[['Role', 'Similarity_Score']]
+
+
+# ==========================================
+# Execution (Testing the Engine)
+# ==========================================
+if __name__ == "__main__":
+    # 1. Initialize the engine (Replace None with 'raw_skills.csv' when you have the file)
+    matchmaker_engine = TechStackRecommender(data_path=None)
+    
+    # 2. Simulate User Input (Minimum 3 skills as required)
+    user_inputs = ["Python", "Cloud", "Automation"]
+    
+    print(f"--- Ingesting User Skills: {user_inputs} ---\n")
+    
+    # 3. Get Recommendations
+    recommendations = matchmaker_engine.recommend(user_inputs, top_n=3)
+    
+    # 4. Display Results
+    print("Top Recommended Tech Stacks / Roles:")
+    print("-" * 40)
+    for index, row in recommendations.iterrows():
+        # Convert the similarity score to a percentage for readability
+        match_percentage = round(row['Similarity_Score'] * 100, 2)
+        print(f"Role: {row['Role']} | Match: {match_percentage}%")
